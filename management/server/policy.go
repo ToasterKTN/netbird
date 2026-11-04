@@ -4,10 +4,11 @@ import (
 	"context"
 	_ "embed"
 
-	"github.com/rs/xid"
 	log "github.com/sirupsen/logrus"
 
 	"github.com/netbirdio/netbird/management/internals/modules/exitnodes"
+	"github.com/netbirdio/netbird/shared/xid"
+
 	"github.com/netbirdio/netbird/management/server/permissions/modules"
 	"github.com/netbirdio/netbird/management/server/permissions/operations"
 	"github.com/netbirdio/netbird/management/server/store"

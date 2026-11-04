@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/rs/xid"
+	"github.com/netbirdio/netbird/shared/xid"
 	log "github.com/sirupsen/logrus"
 
 	"github.com/netbirdio/netbird/management/internals/modules/exitnodes"
