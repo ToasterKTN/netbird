@@ -2,10 +2,10 @@ package networkmap
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
-	"github.com/hashicorp/go-multierror"
 	"github.com/miekg/dns"
 	log "github.com/sirupsen/logrus"
 
@@ -19,7 +19,7 @@ const peersZoneRecordTTL = 300
 // single source of the zone-record logic; Account.GetPeersCustomZone delegates
 // here via twins.
 func (nmd *NetworkMapData) PeersCustomZone(ctx context.Context, accountID string, dnsDomain string) nmdata.CustomZone {
-	var merr *multierror.Error
+	var merr []error
 
 	peers := nmd.Peers
 	ipv6AllowedPeers := nmd.IPv6AllowedPeersFromData()
@@ -42,7 +42,7 @@ func (nmd *NetworkMapData) PeersCustomZone(ctx context.Context, accountID string
 			continue
 		}
 		if peer.DNSLabel == "" {
-			merr = multierror.Append(merr, fmt.Errorf("peer %s has an empty DNS label", peer.ID))
+			merr = append(merr, fmt.Errorf("peer %s has an empty DNS label", peer.ID))
 			continue
 		}
 
@@ -105,8 +105,8 @@ func (nmd *NetworkMapData) PeersCustomZone(ctx context.Context, accountID string
 	}
 
 	go func() {
-		if merr != nil {
-			log.WithContext(ctx).Errorf("error generating custom zone for account %s: %v", accountID, merr)
+		if len(merr) > 0 {
+			log.WithContext(ctx).Errorf("error generating custom zone for account %s: %v", accountID, errors.Join(merr...))
 		}
 	}()
 
