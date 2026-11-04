@@ -10,7 +10,6 @@ import (
 	"github.com/google/nftables"
 	"github.com/google/nftables/binaryutil"
 	"github.com/google/nftables/expr"
-	"github.com/hashicorp/go-multierror"
 	log "github.com/sirupsen/logrus"
 	"golang.org/x/sys/unix"
 
@@ -531,7 +530,7 @@ func (r *family) RemoveAllLegacyRouteRules() error {
 		return fmt.Errorf(refreshRulesMapError, err)
 	}
 
-	var merr *multierror.Error
+	var merr *nberrors.Error
 	var released []*nftables.Rule
 	var found bool
 	for k, rule := range r.rules {
@@ -541,7 +540,7 @@ func (r *family) RemoveAllLegacyRouteRules() error {
 		found = true
 		deleted, err := r.deleteLegacyRuleEntry(k, rule)
 		if err != nil && !errors.Is(err, errRuleNotQueued) {
-			merr = multierror.Append(merr, err)
+			merr = nberrors.Append(merr, err)
 			continue
 		}
 		if deleted != nil {
@@ -555,14 +554,14 @@ func (r *family) RemoveAllLegacyRouteRules() error {
 	// find again.
 	if found {
 		if err := r.conn.Flush(); err != nil {
-			merr = multierror.Append(merr, fmt.Errorf(flushError, err))
+			merr = nberrors.Append(merr, fmt.Errorf(flushError, err))
 		} else {
 			// Release the set references only after the deletes committed, as
 			// in RemoveNatRule; the kernel rejects a DELSET a live rule still
 			// references.
 			for _, rule := range released {
 				if err := r.decrementSetCounter(rule); err != nil {
-					merr = multierror.Append(merr, fmt.Errorf("decrement set counter: %w", err))
+					merr = nberrors.Append(merr, fmt.Errorf("decrement set counter: %w", err))
 				}
 			}
 		}
@@ -580,7 +579,7 @@ func (r *family) RemoveNatRule(pair firewall.RouterPair) error {
 		return fmt.Errorf(refreshRulesMapError, err)
 	}
 
-	var merr *multierror.Error
+	var merr *nberrors.Error
 	var released []*nftables.Rule
 
 	if pair.Masquerade {
@@ -590,7 +589,7 @@ func (r *family) RemoveNatRule(pair firewall.RouterPair) error {
 			released = append(released, rule)
 		case errors.Is(err, errRuleNotQueued):
 		default:
-			merr = multierror.Append(merr, fmt.Errorf("remove prerouting rule: %w", err))
+			merr = nberrors.Append(merr, fmt.Errorf("remove prerouting rule: %w", err))
 		}
 
 		rule, err = r.removeNatRule(firewall.GetInversePair(pair))
@@ -599,7 +598,7 @@ func (r *family) RemoveNatRule(pair firewall.RouterPair) error {
 			released = append(released, rule)
 		case errors.Is(err, errRuleNotQueued):
 		default:
-			merr = multierror.Append(merr, fmt.Errorf("remove inverse prerouting rule: %w", err))
+			merr = nberrors.Append(merr, fmt.Errorf("remove inverse prerouting rule: %w", err))
 		}
 	}
 
@@ -609,7 +608,7 @@ func (r *family) RemoveNatRule(pair firewall.RouterPair) error {
 		released = append(released, rule)
 	case errors.Is(err, errRuleNotQueued):
 	default:
-		merr = multierror.Append(merr, fmt.Errorf("remove legacy routing rule: %w", err))
+		merr = nberrors.Append(merr, fmt.Errorf("remove legacy routing rule: %w", err))
 	}
 
 	// The DELRULEs must commit before the sets they referenced can be
@@ -617,11 +616,11 @@ func (r *family) RemoveNatRule(pair firewall.RouterPair) error {
 	// so the rules are still live and keep their references, and the next
 	// remove has to retry with the references intact.
 	if err := r.conn.Flush(); err != nil {
-		merr = multierror.Append(merr, fmt.Errorf("flush remove nat rules %s: %w", pair.Destination, err))
+		merr = nberrors.Append(merr, fmt.Errorf("flush remove nat rules %s: %w", pair.Destination, err))
 	} else {
 		for _, rule := range released {
 			if err := r.decrementSetCounter(rule); err != nil {
-				merr = multierror.Append(merr, fmt.Errorf("decrement set counter: %w", err))
+				merr = nberrors.Append(merr, fmt.Errorf("decrement set counter: %w", err))
 			}
 		}
 	}
