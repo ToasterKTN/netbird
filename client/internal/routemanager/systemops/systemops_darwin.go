@@ -9,7 +9,6 @@ import (
 	"os"
 	"time"
 
-	"github.com/hashicorp/go-multierror"
 	log "github.com/sirupsen/logrus"
 	"golang.org/x/net/route"
 	"golang.org/x/sys/unix"
@@ -69,13 +68,13 @@ func (r *SysOps) setupAdvancedRoutingWith(lookup nexthopLookup) (int, error) {
 		log.Warnf("flush residual scoped defaults: %v", err)
 	}
 
-	var merr *multierror.Error
+	var merr *nberrors.Error
 	installed := 0
 
 	for _, unspec := range []netip.Addr{netip.IPv4Unspecified(), netip.IPv6Unspecified()} {
 		ok, err := r.installScopedDefaultFor(unspec, lookup)
 		if err != nil {
-			merr = multierror.Append(merr, err)
+			merr = nberrors.Append(merr, err)
 			continue
 		}
 		if ok {
@@ -302,7 +301,7 @@ func (r *SysOps) flushScopedDefaultsExcept(keep func(dst netip.Prefix, index int
 		return fmt.Errorf("parse routing table: %w", err)
 	}
 
-	var merr *multierror.Error
+	var merr *nberrors.Error
 	removed := 0
 
 	for _, msg := range msgs {
@@ -330,7 +329,7 @@ func (r *SysOps) flushScopedDefaultsExcept(keep func(dst netip.Prefix, index int
 		}
 
 		if err := r.deleteScopedRoute(rtMsg); err != nil {
-			merr = multierror.Append(merr, fmt.Errorf("delete scoped default %s on index %d: %w",
+			merr = nberrors.Append(merr, fmt.Errorf("delete scoped default %s on index %d: %w",
 				info.Dst, rtMsg.Index, err))
 			continue
 		}

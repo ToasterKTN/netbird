@@ -11,7 +11,6 @@ import (
 
 	"github.com/google/nftables"
 	"github.com/google/nftables/expr"
-	"github.com/hashicorp/go-multierror"
 	log "github.com/sirupsen/logrus"
 
 	nberrors "github.com/netbirdio/netbird/client/errors"
@@ -89,7 +88,7 @@ func (r *family) commitPendingSets(names []string) error {
 
 func (r *family) commitPendingSetsOnce(names []string) error {
 	maxElements := r.af.setBatchSize * 2
-	var merr *multierror.Error
+	var merr *nberrors.Error
 	for _, setName := range names {
 		p, ok := r.pendingSetElements[setName]
 		if !ok {
@@ -98,7 +97,7 @@ func (r *family) commitPendingSetsOnce(names []string) error {
 		left, err := r.addElementBatches(p.set, p.elements, maxElements)
 		if err != nil {
 			r.pendingSetElements[setName] = pendingSetUpdate{set: p.set, elements: left}
-			merr = multierror.Append(merr, fmt.Errorf("add remaining elements to set %s: %w", setName, err))
+			merr = nberrors.Append(merr, fmt.Errorf("add remaining elements to set %s: %w", setName, err))
 			continue
 		}
 		delete(r.pendingSetElements, setName)
