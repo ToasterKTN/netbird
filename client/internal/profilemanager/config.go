@@ -27,7 +27,6 @@ import (
 	"github.com/netbirdio/netbird/client/internal/defaults"
 	"github.com/netbirdio/netbird/client/internal/ipcauth"
 	"github.com/netbirdio/netbird/client/mdm"
-	mgm "github.com/netbirdio/netbird/shared/management/client"
 	"github.com/netbirdio/netbird/shared/management/domain"
 	"github.com/netbirdio/netbird/util"
 )
@@ -537,19 +536,21 @@ func (config *Config) AuthSigningKey() (ed25519.PrivateKey, error) {
 	return ed25519.NewKeyFromSeed(seed), nil
 }
 
-// ManagementAuthKeyOption sends the auth public key on login. A profile without a usable auth
-// key logs in without one and keeps the legacy Signal and Relay credentials.
-func (config *Config) ManagementAuthKeyOption() mgm.Option {
+// AuthPublicKey returns the auth public key to send on login. A profile without a usable auth
+// key returns nil, so the peer logs in without one and keeps the legacy Signal and Relay
+// credentials. Callers pass it to the management client's WithAuthKey option; returning the
+// key instead of the option keeps this package free of the management gRPC client.
+func (config *Config) AuthPublicKey() ed25519.PublicKey {
 	if config == nil || config.AuthKey == "" {
 		log.Debugf("no peer auth key, logging in without it")
-		return mgm.WithAuthKey(nil)
+		return nil
 	}
 	key, err := config.AuthSigningKey()
 	if err != nil {
 		log.Warnf("peer auth key unusable, logging in without it: %v", err)
-		return mgm.WithAuthKey(nil)
+		return nil
 	}
-	return mgm.WithAuthKey(key.Public().(ed25519.PublicKey))
+	return key.Public().(ed25519.PublicKey)
 }
 
 func (config *Config) apply(input ConfigInput) (updated bool, err error) {
