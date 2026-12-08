@@ -2,35 +2,20 @@ package peer
 
 import (
 	"os"
-	"runtime"
-	"strconv"
 	"strings"
 
-	log "github.com/sirupsen/logrus"
+	"github.com/netbirdio/netbird/client/internal/relayenv"
 )
 
 const (
-	EnvKeyNBForceRelay       = "NB_FORCE_RELAY"
+	EnvKeyNBForceRelay       = relayenv.EnvKeyNBForceRelay
 	EnvKeyNBHomeRelayServers = "NB_HOME_RELAY_SERVERS"
 )
 
 // ForceRelayFromEnv reports the NB_FORCE_RELAY value of this process and
 // whether it is set at all, so a set value can win over the profile setting.
-// The JS build has no direct connections and always relays.
 func ForceRelayFromEnv() (forced, set bool) {
-	if runtime.GOOS == "js" {
-		return true, true
-	}
-	val := os.Getenv(EnvKeyNBForceRelay)
-	if val == "" {
-		return false, false
-	}
-	forced, err := strconv.ParseBool(val)
-	if err != nil {
-		log.Warnf("failed to parse %s: %v", EnvKeyNBForceRelay, err)
-		return false, false
-	}
-	return forced, true
+	return relayenv.ForceRelayFromEnv()
 }
 
 // OverrideRelayURLs returns the relay server URL list set in
