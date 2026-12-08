@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/netbirdio/netbird/client/internal/peer"
+	"github.com/netbirdio/netbird/client/internal/relayenv"
 	"github.com/netbirdio/netbird/client/mdm"
 )
 
@@ -88,7 +88,7 @@ func (config *Config) ForceRelayInEffect() bool {
 	if _, managed := config.Policy().GetBool(mdm.KeyForceRelay); managed {
 		return config.ForceRelay
 	}
-	if forced, set := peer.ForceRelayFromEnv(); set {
+	if forced, set := relayenv.ForceRelayFromEnv(); set {
 		return forced
 	}
 	return config.ForceRelay
