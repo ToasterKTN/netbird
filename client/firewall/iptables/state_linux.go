@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/hashicorp/go-multierror"
 	log "github.com/sirupsen/logrus"
 
 	nberrors "github.com/netbirdio/netbird/client/errors"
@@ -73,11 +72,11 @@ func (s *ShutdownState) Cleanup() error {
 	// Clean up v6 state even if the current run has no IPv6.
 	// The previous run may have left ip6tables rules behind.
 	// A failure here must not skip the IPv4 teardown below.
-	var merr *multierror.Error
+	var merr *nberrors.Error
 	if !ipt.hasV6Family() {
 		if err := ipt.createIPv6Components(s.InterfaceState, mtu, false); err != nil {
 			if err := s.v6CreateFailure(err); err != nil {
-				merr = multierror.Append(merr, err)
+				merr = nberrors.Append(merr, err)
 			}
 		}
 	}
@@ -94,7 +93,7 @@ func (s *ShutdownState) Cleanup() error {
 	}
 
 	if err := ipt.Close(nil); err != nil {
-		merr = multierror.Append(merr, fmt.Errorf("reset iptables manager: %w", err))
+		merr = nberrors.Append(merr, fmt.Errorf("reset iptables manager: %w", err))
 	}
 
 	return nberrors.FormatErrorOrNil(merr)
