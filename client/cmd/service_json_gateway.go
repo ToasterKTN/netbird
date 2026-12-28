@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/netip"
+	"strings"
 	"sync"
 	"time"
 
@@ -125,8 +127,13 @@ func (p *program) startJSONGateway(jsonListener *socketListener, daemonEndpoint 
 		return err
 	}
 
+	var handler http.Handler = mux
+	if jsonListener.network == "tcp" {
+		handler = guardTCPJSONGateway(mux)
+	}
+
 	jsonServer := &http.Server{
-		Handler:           mux,
+		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		BaseContext: func(net.Listener) context.Context {
 			return p.ctx
@@ -147,4 +154,40 @@ func (p *program) startJSONGateway(jsonListener *socketListener, daemonEndpoint 
 	}()
 
 	return nil
+}
+
+// guardTCPJSONGateway protects the JSON gateway when it is served over TCP,
+// where callers carry no verifiable identity. It rejects requests sent by a
+// browser page (any Origin header) and requests whose Host is not loopback,
+// which stops DNS rebinding from reaching the daemon API.
+func guardTCPJSONGateway(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if len(r.Header.Values("Origin")) > 0 {
+			http.Error(w, "json gateway: requests with an Origin header are not allowed over TCP", http.StatusForbidden)
+			return
+		}
+		if !isLoopbackHost(r.Host) {
+			http.Error(w, "json gateway: Host header must be a loopback address over TCP", http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// isLoopbackHost reports whether host, an HTTP Host header value with or
+// without a port, names the local host: "localhost" or a loopback IP.
+func isLoopbackHost(host string) bool {
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	} else {
+		host = strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")
+	}
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip, err := netip.ParseAddr(host)
+	if err != nil {
+		return false
+	}
+	return ip.Unmap().IsLoopback()
 }
