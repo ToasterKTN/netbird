@@ -310,6 +310,10 @@ func (m *Manager) NotifyUI() {
 		if latestVersion == nil {
 			return
 		}
+		if version.IsForkBuild(m.currentVersion) {
+			log.Debugf("not announcing upstream version %s: %s is a ktn fork build", latestVersion, m.currentVersion)
+			return
+		}
 		currentVersion, err := v.NewVersion(m.currentVersion)
 		if err != nil || !version.GreaterThanCore(latestVersion, currentVersion) {
 			return
@@ -569,6 +573,10 @@ func (m *Manager) loadAndDeleteUpdateState(ctx context.Context) (*UpdateState, e
 }
 
 func (m *Manager) shouldUpdate(updateVersion *v.Version, forceUpdate bool) bool {
+	if version.IsForkBuild(m.currentVersion) {
+		log.Infof("skipping auto-update to %s: %s is a ktn fork build, and installing an upstream release would replace the fork changes", updateVersion, m.currentVersion)
+		return false
+	}
 	if version.IsDevelopmentVersion(m.currentVersion) {
 		log.Debugf("skipping auto-update, running development version")
 		return false

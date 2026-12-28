@@ -162,3 +162,19 @@ func TestGreaterThanCore(t *testing.T) {
 	assert.False(t, GreaterThanCore(nil, must("0.82.0")))
 	assert.False(t, GreaterThanCore(must("0.82.0"), nil))
 }
+
+func TestIsForkBuild(t *testing.T) {
+	tests := map[string]bool{
+		"0.86.0-ktn.1":  true,
+		"0.86.0-ktn":    true,
+		"v0.85.0-ktn.3": true,
+		"0.86.0":        false,
+		"0.86.0-rc.1":   false,
+		"0.86.0-ktnish": false,
+		"development":   false,
+		"":              false,
+	}
+	for ver, want := range tests {
+		assert.Equal(t, want, IsForkBuild(ver), "IsForkBuild(%q)", ver)
+	}
+}

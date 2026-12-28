@@ -54,3 +54,17 @@ func GreaterThanCore(latest, current *v.Version) bool {
 	}
 	return latest.Core().GreaterThan(current.Core())
 }
+
+// forkPrereleasePrefix marks builds of the ktn fork, e.g. "0.86.0-ktn.1".
+const forkPrereleasePrefix = "ktn"
+
+// IsForkBuild reports whether ver is a build of the ktn fork, identified by a
+// prerelease tag of "ktn" or "ktn.<n>". An optional leading "v" is ignored.
+func IsForkBuild(ver string) bool {
+	parsed, err := v.NewVersion(strings.TrimPrefix(ver, "v"))
+	if err != nil {
+		return false
+	}
+	pre := parsed.Prerelease()
+	return pre == forkPrereleasePrefix || strings.HasPrefix(pre, forkPrereleasePrefix+".")
+}
