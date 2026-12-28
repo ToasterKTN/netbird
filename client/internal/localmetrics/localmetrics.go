@@ -8,6 +8,8 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"os"
+	"strconv"
 	"sync"
 	"time"
 
@@ -19,6 +21,11 @@ import (
 
 // DefaultListenAddress is used when local metrics are enabled without an explicit address.
 const DefaultListenAddress = "127.0.0.1:9191"
+
+// AllowNonLoopbackEnv, set to a true value, lets the unauthenticated /metrics
+// endpoint listen on an address that is not loopback. Without it such an
+// address is refused.
+const AllowNonLoopbackEnv = "NB_LOCAL_METRICS_ALLOW_NON_LOOPBACK"
 
 const (
 	shutdownTimeout   = 3 * time.Second
@@ -73,6 +80,12 @@ func (m *Manager) Reconcile(enabled bool, addr string) {
 	defer m.mu.Unlock()
 
 	if !enabled {
+		m.stop()
+		return
+	}
+	if !IsLoopback(addr) && !allowNonLoopback() {
+		log.Errorf("refusing to serve local metrics on non-loopback address %s: the endpoint is unauthenticated; "+
+			"bind it to a loopback address or set %s=true to allow this", addr, AllowNonLoopbackEnv)
 		m.stop()
 		return
 	}
@@ -232,6 +245,12 @@ func IsLoopback(addr string) bool {
 		return false
 	}
 	return ip.Unmap().IsLoopback()
+}
+
+// allowNonLoopback reports whether the opt-in to bind /metrics beyond loopback is set.
+func allowNonLoopback() bool {
+	allow, err := strconv.ParseBool(os.Getenv(AllowNonLoopbackEnv))
+	return err == nil && allow
 }
 
 // warnIfNotLoopback logs a warning when the listen address cannot be
