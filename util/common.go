@@ -1,11 +1,15 @@
 package util
 
 import (
+	"errors"
+	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 )
 
 const (
@@ -22,25 +26,96 @@ const (
 )
 
 // OpenBrowser opens the URL in a browser, respecting the BROWSER environment variable.
-func OpenBrowser(url string) error {
-	if browser := os.Getenv(envBrowser); browser != "" {
-		return exec.Command(browser, url).Start()
+// Only http and https URLs with a host are opened, because the URL can come from
+// a remote server (for example the verification URI of a login flow).
+func OpenBrowser(rawURL string) error {
+	if err := validateBrowserURL(rawURL); err != nil {
+		return err
 	}
-	return openCommand(url).Run()
+	if browser := os.Getenv(envBrowser); browser != "" {
+		return exec.Command(browser, rawURL).Start()
+	}
+	cmd, err := openCommand(rawURL)
+	if err != nil {
+		return err
+	}
+	return cmd.Run()
+}
+
+// validateBrowserURL rejects anything that is not an absolute http or https URL
+// with a host, so no other URL handler (file, UNC paths, custom schemes) and no
+// option-like argument reaches the platform opener.
+func validateBrowserURL(rawURL string) error {
+	if rawURL == "" {
+		return errors.New("refusing to open an empty URL")
+	}
+	for _, r := range rawURL {
+		if r < 0x20 || r == 0x7f {
+			return errors.New("refusing to open a URL containing control characters")
+		}
+	}
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return fmt.Errorf("refusing to open a malformed URL: %w", err)
+	}
+	if scheme := strings.ToLower(u.Scheme); scheme != "http" && scheme != "https" {
+		return fmt.Errorf("refusing to open URL with scheme %q: only http and https are allowed", u.Scheme)
+	}
+	if u.Host == "" || u.Hostname() == "" {
+		return errors.New("refusing to open URL without a host")
+	}
+	return nil
 }
 
 // openCommand returns the platform URL opener: open on macOS, the
 // url.dll protocol handler on Windows, xdg-open elsewhere.
-func openCommand(url string) *exec.Cmd {
-	switch runtime.GOOS {
+func openCommand(rawURL string) (*exec.Cmd, error) {
+	return openCommandFor(runtime.GOOS, rawURL, os.Getenv("SYSTEMROOT"))
+}
+
+// openCommandFor builds the opener for goos. sysRoot is the Windows system
+// directory (SYSTEMROOT) and is only used on Windows.
+func openCommandFor(goos, rawURL, sysRoot string) (*exec.Cmd, error) {
+	switch goos {
 	case "darwin":
-		return exec.Command("open", url)
+		// "--" keeps a URL that starts with "-" from being read as an option.
+		return exec.Command("open", "--", rawURL), nil
 	case "windows":
-		rundll32 := filepath.Join(os.Getenv("SYSTEMROOT"), "System32", "rundll32.exe")
-		return exec.Command(rundll32, "url.dll,FileProtocolHandler", url)
+		rundll32, err := windowsRundll32Path(sysRoot)
+		if err != nil {
+			return nil, err
+		}
+		return exec.Command(rundll32, "url.dll,FileProtocolHandler", rawURL), nil
 	default:
-		return exec.Command("xdg-open", url)
+		return exec.Command("xdg-open", rawURL), nil
 	}
+}
+
+// windowsRundll32Path returns the absolute path of rundll32.exe below sysRoot.
+// sysRoot must be a non-empty absolute Windows path, otherwise the result would
+// be relative and could resolve to an executable in the current directory.
+func windowsRundll32Path(sysRoot string) (string, error) {
+	if sysRoot == "" || !isAbsWindowsPath(sysRoot) {
+		return "", fmt.Errorf("refusing to open URL: SYSTEMROOT %q is not an absolute path", sysRoot)
+	}
+	if runtime.GOOS == "windows" && !filepath.IsAbs(sysRoot) {
+		return "", fmt.Errorf("refusing to open URL: SYSTEMROOT %q is not an absolute path", sysRoot)
+	}
+	return strings.TrimRight(sysRoot, `\/`) + `\System32\rundll32.exe`, nil
+}
+
+// isAbsWindowsPath reports whether p is an absolute Windows path: a drive
+// letter followed by ":\" or ":/", or a UNC path starting with two slashes.
+// It does not depend on the host OS, so it can be tested everywhere.
+func isAbsWindowsPath(p string) bool {
+	if len(p) >= 2 && isWindowsSeparator(p[0]) && isWindowsSeparator(p[1]) {
+		return true
+	}
+	return len(p) >= 3 && p[1] == ':' && isWindowsSeparator(p[2])
+}
+
+func isWindowsSeparator(c byte) bool {
+	return c == '\\' || c == '/'
 }
 
 // browserSessionEnvVars returns the variables that decide whether OpenBrowser can open a URL.
